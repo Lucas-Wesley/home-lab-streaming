@@ -15,6 +15,20 @@ const guardando = ref(false)
 const enviando = ref('')
 let relogio
 
+// Qualidade da live na tela (S60). A melhor do Kick é 1080p a 60 quadros (~9 Mbps); se o projetor ou
+// o Wi-Fi engasgar, 720p60 pesa um terço. Fica guardada neste aparelho para as próximas vezes.
+const QUALIDADES = [
+  { altura: 0, nome: 'Melhor', detalhe: '1080p60' },
+  { altura: 720, nome: '720p', detalhe: '60 quadros' },
+  { altura: 480, nome: '480p', detalhe: '' },
+  { altura: 360, nome: '360p', detalhe: '' },
+]
+const qualidade = ref(Number(localStorage.getItem('kick-qualidade')) || 0)
+function escolherQualidade(altura) {
+  qualidade.value = altura
+  localStorage.setItem('kick-qualidade', String(altura))
+}
+
 async function carregar() {
   try {
     canais.value = await api('/api/kick', { tempo: 20000 })
@@ -54,7 +68,7 @@ async function apagar(c) {
 async function naTela(c, tela) {
   enviando.value = `${c.id}:${tela.id}`
   try {
-    await tocarNaTela(tela, `kick:${c.id}`, { capa: c.foto })
+    await tocarNaTela(tela, `kick:${c.id}`, { capa: c.foto, qualidade: qualidade.value })
     location.hash = `#/controle/${encodeURIComponent(tela.id)}`
   } catch (e) {
     recado(e.message, true)
@@ -83,6 +97,26 @@ onBeforeUnmount(() => clearInterval(relogio))
       <input v-model="novo" class="campo" placeholder="Nome do canal ou link (kick.com/nome)" autocapitalize="off" autocomplete="off" aria-label="Canal do Kick" />
       <button class="botao principal" :disabled="guardando || !novo.trim()">{{ guardando ? 'Procurando…' : 'Adicionar' }}</button>
     </form>
+
+    <div class="qualidade">
+      <span class="rotulo-pequeno">Qualidade na tela</span>
+      <div class="pilulas" role="radiogroup" aria-label="Qualidade na tela">
+        <button
+          v-for="q in QUALIDADES"
+          :key="q.altura"
+          type="button"
+          class="pilula"
+          :class="{ ativa: qualidade === q.altura }"
+          role="radio"
+          :aria-checked="qualidade === q.altura"
+          :title="q.detalhe"
+          @click="escolherQualidade(q.altura)"
+        >
+          {{ q.nome }}<span v-if="q.detalhe" class="detalhe"> · {{ q.detalhe }}</span>
+        </button>
+      </div>
+      <p class="suave dica">Se a imagem travar ou engasgar no projetor, escolha 720p e mande de novo.</p>
+    </div>
 
     <div v-if="erro" class="aviso erro">{{ erro }}</div>
     <p v-else-if="carregado && !canais.length" class="suave vazio">Nenhum canal ainda. Adicione um pelo nome ou pelo link.</p>
@@ -137,6 +171,33 @@ onBeforeUnmount(() => clearInterval(relogio))
 .novo .campo {
   flex: 1;
   min-width: 0;
+}
+
+.qualidade {
+  margin-bottom: 18px;
+}
+
+.rotulo-pequeno {
+  color: var(--texto-suave);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.qualidade .pilulas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.qualidade .detalhe {
+  opacity: 0.7;
+  font-size: 0.85em;
+}
+
+.dica {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
 }
 
 .vazio {

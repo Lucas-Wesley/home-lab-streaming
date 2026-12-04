@@ -69,16 +69,27 @@ func TestSlugDoKick(t *testing.T) {
 	}
 }
 
-func TestPrimeiraVariante(t *testing.T) {
+func TestEscolherVariante(t *testing.T) {
 	base, _ := url.Parse("https://exemplo.invalid/live/principal.m3u8?token=x")
-	lista := "#EXTM3U\n#EXT-X-SESSION-DATA:DATA-ID=\"X\"\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\"\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080\nhttps://cdn.invalid/1080.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\n720.m3u8\n"
-	if v := primeiraVariante(base, lista, "senao"); v != "https://cdn.invalid/1080.m3u8" {
-		t.Fatal(v)
+	lista := "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\",NAME=\"1080p60\"\n" +
+		"#EXT-X-STREAM-INF:BANDWIDTH=8780189,RESOLUTION=1920x1080,FRAME-RATE=60.000\nhttps://cdn.invalid/1080.m3u8\n" +
+		"#EXT-X-STREAM-INF:BANDWIDTH=3422999,RESOLUTION=1280x720,FRAME-RATE=60.000\n720.m3u8\n" +
+		"#EXT-X-STREAM-INF:BANDWIDTH=1427999,RESOLUTION=852x480\nhttps://cdn.invalid/480.m3u8\n" +
+		"#EXT-X-STREAM-INF:BANDWIDTH=630000,RESOLUTION=640x360\nhttps://cdn.invalid/360.m3u8\n"
+	casos := map[int]string{
+		0:    "https://cdn.invalid/1080.m3u8",
+		1080: "https://cdn.invalid/1080.m3u8",
+		720:  "https://exemplo.invalid/live/720.m3u8",
+		600:  "https://cdn.invalid/480.m3u8",
+		360:  "https://cdn.invalid/360.m3u8",
+		160:  "https://cdn.invalid/360.m3u8", // só há acima: a menor
 	}
-	if v := primeiraVariante(base, "#EXT-X-STREAM-INF:BANDWIDTH=1\nbaixa/720.m3u8\n", "senao"); v != "https://exemplo.invalid/live/baixa/720.m3u8" {
-		t.Fatal(v)
+	for altura, quer := range casos {
+		if v := escolherVariante(base, lista, altura, "senao"); v != quer {
+			t.Errorf("altura %d: %s, quer %s", altura, v, quer)
+		}
 	}
-	if v := primeiraVariante(base, "#EXTM3U\n#EXTINF:1.0,\nparte0.ts\n", "senao"); v != "senao" {
+	if v := escolherVariante(base, "#EXTM3U\n#EXTINF:1.0,\nparte0.ts\n", 720, "senao"); v != "senao" {
 		t.Fatal("lista de mídia fica como está:", v)
 	}
 }
@@ -111,11 +122,11 @@ func TestCanaisDoKick(t *testing.T) {
 	// Na tela: endereço do servidor das telas, ao vivo, sem tocar na conexão da assinatura.
 	tv := novaTVFalsa(t)
 	te := registrarTV(t, e, tv)
-	if status, corpo := e.pedir(t, "POST", "/api/telas/"+url.PathEscape(te.ID)+"/tocar", map[string]any{"chave": fmt.Sprintf("kick:%d", lista[0].ID)}); status != 200 {
+	if status, corpo := e.pedir(t, "POST", "/api/telas/"+url.PathEscape(te.ID)+"/tocar", map[string]any{"chave": fmt.Sprintf("kick:%d", lista[0].ID), "qualidade": 720}); status != 200 || !strings.Contains(corpo, `"qualidade":720`) {
 		t.Fatalf("tocar: %d %s", status, corpo)
 	}
 	uri := tv.corpo("SetAVTransportURI")
-	if !strings.Contains(uri, fmt.Sprintf("/tela/kick/%d.ts", lista[0].ID)) || !strings.Contains(uri, "DLNA.ORG_OP=00") {
+	if !strings.Contains(uri, fmt.Sprintf("/tela/kick/%d.ts", lista[0].ID)) || !strings.Contains(uri, "qualidade=720") || !strings.Contains(uri, "DLNA.ORG_OP=00") {
 		t.Fatalf("SetAVTransportURI: %s", uri)
 	}
 	if dono := e.a.conexao.atual; dono != "" {

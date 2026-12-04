@@ -52,7 +52,9 @@ type sessao struct {
 	legendaAte float64
 	// Legenda dupla (S46): a versão com inglês e português na imagem. Crescendo: ainda gravando, a
 	// tela recebe um fluxo contínuo a partir de deslocamento, sem saber a duração.
-	Dupla          bool `json:"dupla,omitempty"`
+	Dupla bool `json:"dupla,omitempty"`
+	// Kick (S60): a altura pedida (720, 480…); 0 é a melhor.
+	Qualidade      int  `json:"qualidade,omitempty"`
 	Crescendo      bool `json:"crescendo,omitempty"`
 	deslocamento   float64
 	duracaoDoFilme float64
@@ -156,7 +158,7 @@ func (c *controleDasTelas) atualizarLegendaGerada(t tela, s sessao, posicao floa
 	}
 	id, _ := strconv.ParseInt(m[2], 10, 64)
 	log.Printf("tela %s: mais legenda gerada pronta (até %.0f s), mandando o vídeo de novo", t.ID, agora)
-	c.tocar(ctx, t, m[1], id, posicao, s.Capa, s.Dupla)
+	c.tocar(ctx, t, m[1], id, posicao, s.Capa, s.Dupla, s.Qualidade)
 }
 
 // pararParaOAudio para a tela que toca este vídeo (pela assinatura) para o servidor puxar o
@@ -192,7 +194,7 @@ func (c *controleDasTelas) pararParaOAudio(ctx context.Context, chave string) (v
 		id, _ := strconv.ParseInt(m[2], 10, 64)
 		c2, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		if _, err := c.tocar(c2, t, m[1], id, posicao, s.Capa, s.Dupla); err != nil {
+		if _, err := c.tocar(c2, t, m[1], id, posicao, s.Capa, s.Dupla, s.Qualidade); err != nil {
 			log.Printf("tela %s: não voltou depois de puxar o áudio: %v", t.ID, err)
 		}
 	}, true
@@ -607,7 +609,7 @@ func arteDaCapa(capa string) string {
 }
 
 // tocar manda a tela abrir o vídeo e, se for o caso, ir até onde o Lucas parou.
-func (c *controleDasTelas) tocar(ctx context.Context, t tela, tipo string, id int64, posicao float64, capa string, dupla bool) (sessao, error) {
+func (c *controleDasTelas) tocar(ctx context.Context, t tela, tipo string, id int64, posicao float64, capa string, dupla bool, qualidade int) (sessao, error) {
 	if dupla {
 		return c.tocarDupla(ctx, t, tipo, id, posicao, capa)
 	}
@@ -630,6 +632,11 @@ func (c *controleDasTelas) tocar(ctx context.Context, t tela, tipo string, id in
 	// Um endereço novo a cada envio: o projetor lembra a posição de um endereço já visto e abre
 	// pausado, num aviso próprio de "continuar"; quem leva ao ponto certo é irQuandoTocar.
 	endereco := fmt.Sprintf("%s/tela/%s/%d.%s?envio=%d", base, tipo, id, extensao, c.a.agora().UnixNano())
+	if tipo == "kick" && qualidade > 0 {
+		endereco += "&qualidade=" + strconv.Itoa(qualidade)
+	} else {
+		qualidade = 0
+	}
 	legenda, legendaAte := "", 0.0
 	if l := c.a.legendaDe(ctx, f.chave); l != nil && !f.aoVivo {
 		if l.Geracao != nil && l.Geracao.Estado != "pronta" {
@@ -654,7 +661,7 @@ func (c *controleDasTelas) tocar(ctx context.Context, t tela, tipo string, id in
 	if _, err := c.acao(ctx, t, "Play", [][2]string{{"Speed", "1"}}); err != nil {
 		return sessao{}, err
 	}
-	s := sessao{Chave: f.chave, Titulo: f.titulo, Capa: capa, AoVivo: f.aoVivo, Inicio: posicao, Desde: c.a.carimbo(), legendaAte: legendaAte}
+	s := sessao{Chave: f.chave, Titulo: f.titulo, Capa: capa, AoVivo: f.aoVivo, Inicio: posicao, Desde: c.a.carimbo(), legendaAte: legendaAte, Qualidade: qualidade}
 	c.mu.Lock()
 	c.sessoes[t.ID] = s
 	c.mu.Unlock()
@@ -998,6 +1005,8 @@ func (a *app) handleTocarNaTela(w http.ResponseWriter, r *http.Request) {
 		Posicao float64 `json:"posicao"`
 		Capa    string  `json:"capa"`
 		Dupla   bool    `json:"dupla"` // a versão com a legenda dupla na imagem (S46)
+		// Kick (S60): altura máxima da live (1080, 720, 480, 360); 0 ou vazio é a melhor.
+		Qualidade int `json:"qualidade"`
 	}
 	if !lerCorpo(w, r, &corpo) {
 		return
@@ -1008,7 +1017,7 @@ func (a *app) handleTocarNaTela(w http.ResponseWriter, r *http.Request) {
 		erroJSON(w, http.StatusBadRequest, "Vídeo inválido.")
 		return
 	}
-	s, err := a.telas.tocar(r.Context(), t, tipo, id, corpo.Posicao, corpo.Capa, corpo.Dupla)
+	s, err := a.telas.tocar(r.Context(), t, tipo, id, corpo.Posicao, corpo.Capa, corpo.Dupla, corpo.Qualidade)
 	if errors.Is(err, errDuplaSemPedido) || errors.Is(err, errDuplaAindaNao) {
 		erroJSON(w, http.StatusConflict, err.Error())
 		return

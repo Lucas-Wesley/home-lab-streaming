@@ -163,7 +163,7 @@ func (a *app) fonteDoKick(ctx context.Context, id int64) (fonte, error) {
 }
 
 // servirKick entrega a live às telas em TS contínuo: o ffmpeg lê o HLS do Kick e só troca o
-// envelope (sem recodificar). A primeira variante da lista é a melhor (1080p).
+// envelope (sem recodificar), na qualidade pedida (S60; sem pedido, a melhor).
 func (a *app) servirKick(w http.ResponseWriter, r *http.Request, id int64) {
 	f, err := a.fonteDoKick(r.Context(), id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -181,9 +181,10 @@ func (a *app) servirKick(w http.ResponseWriter, r *http.Request, id int64) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
+	altura, _ := strconv.Atoi(r.URL.Query().Get("qualidade"))
 	cmd := exec.CommandContext(r.Context(), programaFFmpeg, "-nostdin", "-v", "error",
 		"-user_agent", agenteDoKick, "-probesize", "500000", "-analyzeduration", "500000",
-		"-i", a.melhorVarianteDoKick(r.Context(), f.url),
+		"-i", a.varianteDoKick(r.Context(), f.url, altura),
 		"-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-f", "mpegts", "pipe:1")
 	saida, err := cmd.StdoutPipe()
 	if err != nil {
@@ -203,10 +204,10 @@ func (a *app) servirKick(w http.ResponseWriter, r *http.Request, id int64) {
 	}
 }
 
-// melhorVarianteDoKick troca a lista principal da live pela da melhor qualidade (a primeira). Com a
-// principal, o ffmpeg abre todas as qualidades antes de começar e a tela espera ~8 s pelo primeiro
-// byte; com a variante, menos de 1 s. Se não der, fica a principal.
-func (a *app) melhorVarianteDoKick(ctx context.Context, principal string) string {
+// varianteDoKick troca a lista principal da live pela da qualidade pedida. Com a principal, o ffmpeg
+// abre todas as qualidades antes de começar e a tela espera ~8 s pelo primeiro byte; com a variante,
+// menos de 1 s. Se não der, fica a principal.
+func (a *app) varianteDoKick(ctx context.Context, principal string, altura int) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, principal, nil)
@@ -223,23 +224,50 @@ func (a *app) melhorVarianteDoKick(ctx context.Context, principal string) string
 	if resp.StatusCode >= 400 {
 		return principal
 	}
-	return primeiraVariante(resp.Request.URL, string(corpo), principal)
+	return escolherVariante(resp.Request.URL, string(corpo), altura, principal)
 }
 
-// primeiraVariante: numa lista HLS principal, o endereço logo depois do primeiro #EXT-X-STREAM-INF.
-func primeiraVariante(base *url.URL, lista, senao string) string {
-	depoisDoInf := false
+var reResolucao = regexp.MustCompile(`RESOLUTION=\d+x(\d+)`)
+
+// escolherVariante: numa lista HLS principal, a maior qualidade que não passa da altura pedida (0 =
+// a maior de todas). Se o canal só tem qualidades acima da pedida, a menor delas.
+func escolherVariante(base *url.URL, lista string, altura int, senao string) string {
+	type variante struct {
+		altura   int
+		endereco string
+	}
+	var todas []variante
+	inf := -1 // altura da última #EXT-X-STREAM-INF ainda sem endereço
 	for _, linha := range strings.Split(lista, "\n") {
 		linha = strings.TrimSpace(linha)
 		switch {
 		case strings.HasPrefix(linha, "#EXT-X-STREAM-INF"):
-			depoisDoInf = true
+			inf = 0
+			if m := reResolucao.FindStringSubmatch(linha); m != nil {
+				inf, _ = strconv.Atoi(m[1])
+			}
 		case linha == "" || strings.HasPrefix(linha, "#"):
-		case depoisDoInf:
-			return resolver(base, linha)
+		case inf >= 0:
+			todas = append(todas, variante{inf, resolver(base, linha)})
+			inf = -1
 		}
 	}
-	return senao
+	if len(todas) == 0 {
+		return senao
+	}
+	melhor, menor := -1, 0
+	for i, v := range todas {
+		if (altura == 0 || v.altura <= altura) && (melhor < 0 || v.altura > todas[melhor].altura) {
+			melhor = i
+		}
+		if v.altura < todas[menor].altura {
+			menor = i
+		}
+	}
+	if melhor < 0 {
+		return todas[menor].endereco
+	}
+	return todas[melhor].endereco
 }
 
 // limitado guarda só o começo do que o ffmpeg reclama.

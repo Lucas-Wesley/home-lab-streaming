@@ -9,6 +9,7 @@ import Favoritos from './Favoritos.vue'
 import Filme from './Filme.vue'
 import Icone from './Icone.vue'
 import Inicio from './Inicio.vue'
+import Kick from './Kick.vue'
 import MeusVideos from './MeusVideos.vue'
 import Outros from './Outros.vue'
 import Player from './Player.vue'
@@ -46,6 +47,7 @@ const MENU = [
   { rota: 'series', nome: 'Séries', icone: 'series', descricao: 'As séries da assinatura' },
   { rota: 'torrents', nome: 'Downloads', icone: 'torrents', descricao: 'Torrents e vídeos guardados no servidor' },
   { rota: 'meus-videos', nome: 'Meus vídeos', icone: 'pasta', descricao: 'Vídeos do Telegram, em pastas' },
+  { rota: 'kick', nome: 'Kick', icone: 'tela', descricao: 'Lives do Kick na TV e no projetor' },
   { rota: 'ajustes', nome: 'Ajustes', icone: 'ajustes', descricao: 'Assinatura, telas, buscas e avisos' },
 ]
 const OUTROS = MENU.filter((item) => !item.naBarra)
@@ -173,6 +175,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', aoMudarHash))
         :pasta="rota.param"
         :link="rota.opcoes.get('link') || ''"
       />
+      <Kick v-else-if="rota.nome === 'kick'" />
       <Outros v-else-if="rota.nome === 'outros'" :itens="OUTROS" />
       <Ajustes v-else-if="rota.nome === 'ajustes'" :tela="telaAnterior" :secao="rota.param" />
       <Inicio v-else :busca="rota.opcoes.get('q') || ''" />

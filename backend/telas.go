@@ -1013,6 +1013,10 @@ func (a *app) handleTocarNaTela(w http.ResponseWriter, r *http.Request) {
 		erroJSON(w, http.StatusConflict, err.Error())
 		return
 	}
+	if errors.Is(err, errKickForaDoAr) {
+		erroJSON(w, http.StatusConflict, err.Error()+".")
+		return
+	}
 	if errors.Is(err, errNaoToca4K) {
 		erroJSON(w, http.StatusUnprocessableEntity, t.Nome+" não toca vídeo 4K. Escolha outra cópia deste título (1080p ou menor).")
 		return

@@ -104,7 +104,7 @@ func abrirBanco(caminho string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(esquema + esquemaDosTorrents + esquemaDasLegendas + esquemaDasVerificacoes + esquemaDasOpcoes + esquemaDosDownloadsDaAssinatura + esquemaDaLegendaGerada + esquemaDosRelatos + esquemaDosEnviosAoAcervo + esquemaDosMeusVideos + esquemaDasBuscasSalvas + esquemaDaLegendaDupla + esquemaDasInformacoes + esquemaDoNivel + esquemaDasFrases + esquemaDasPastas); err != nil {
+	if _, err := db.Exec(esquema + esquemaDosTorrents + esquemaDasLegendas + esquemaDasVerificacoes + esquemaDasOpcoes + esquemaDosDownloadsDaAssinatura + esquemaDaLegendaGerada + esquemaDosRelatos + esquemaDosEnviosAoAcervo + esquemaDosMeusVideos + esquemaDasBuscasSalvas + esquemaDaLegendaDupla + esquemaDasInformacoes + esquemaDoNivel + esquemaDasFrases + esquemaDasPastas + esquemaDoKick); err != nil {
 		db.Close()
 		return nil, err
 	}

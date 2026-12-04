@@ -190,6 +190,9 @@ func (a *app) fonteDe(ctx context.Context, tipo string, id int64, formato string
 	if tipo == "proprio" { // meus vídeos (S42): não dependem da assinatura
 		return a.fonteDoMeuVideo(ctx, id)
 	}
+	if tipo == "kick" { // lives do Kick (S59): também não
+		return a.fonteDoKick(ctx, id)
+	}
 	ac, err := a.acesso()
 	if err != nil {
 		return fonte{}, err
@@ -338,6 +341,14 @@ func (a *app) servirVideo(paraTela bool) http.HandlerFunc {
 		}
 		if r.PathValue("tipo") == "proprio" {
 			a.servirMeuVideo(w, r, id, paraTela)
+			return
+		}
+		if r.PathValue("tipo") == "kick" {
+			if !paraTela { // no celular, o próprio kick.com
+				http.NotFound(w, r)
+				return
+			}
+			a.servirKick(w, r, id)
 			return
 		}
 		// Baixado da assinatura (S28): sai do disco, sem usar a conexão.

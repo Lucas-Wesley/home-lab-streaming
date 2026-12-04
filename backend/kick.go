@@ -182,7 +182,8 @@ func (a *app) servirKick(w http.ResponseWriter, r *http.Request, id int64) {
 		return
 	}
 	cmd := exec.CommandContext(r.Context(), programaFFmpeg, "-nostdin", "-v", "error",
-		"-user_agent", agenteDoKick, "-i", f.url,
+		"-user_agent", agenteDoKick, "-probesize", "500000", "-analyzeduration", "500000",
+		"-i", a.melhorVarianteDoKick(r.Context(), f.url),
 		"-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-f", "mpegts", "pipe:1")
 	saida, err := cmd.StdoutPipe()
 	if err != nil {
@@ -200,6 +201,45 @@ func (a *app) servirKick(w http.ResponseWriter, r *http.Request, id int64) {
 	if err := cmd.Wait(); err != nil && r.Context().Err() == nil {
 		log.Printf("kick %d: ffmpeg parou: %v %s", id, err, strings.TrimSpace(erros.String()))
 	}
+}
+
+// melhorVarianteDoKick troca a lista principal da live pela da melhor qualidade (a primeira). Com a
+// principal, o ffmpeg abre todas as qualidades antes de começar e a tela espera ~8 s pelo primeiro
+// byte; com a variante, menos de 1 s. Se não der, fica a principal.
+func (a *app) melhorVarianteDoKick(ctx context.Context, principal string) string {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, principal, nil)
+	if err != nil {
+		return principal
+	}
+	req.Header.Set("User-Agent", agenteDoKick)
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return principal
+	}
+	defer resp.Body.Close()
+	corpo, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode >= 400 {
+		return principal
+	}
+	return primeiraVariante(resp.Request.URL, string(corpo), principal)
+}
+
+// primeiraVariante: numa lista HLS principal, o endereço logo depois do primeiro #EXT-X-STREAM-INF.
+func primeiraVariante(base *url.URL, lista, senao string) string {
+	depoisDoInf := false
+	for _, linha := range strings.Split(lista, "\n") {
+		linha = strings.TrimSpace(linha)
+		switch {
+		case strings.HasPrefix(linha, "#EXT-X-STREAM-INF"):
+			depoisDoInf = true
+		case linha == "" || strings.HasPrefix(linha, "#"):
+		case depoisDoInf:
+			return resolver(base, linha)
+		}
+	}
+	return senao
 }
 
 // limitado guarda só o começo do que o ffmpeg reclama.

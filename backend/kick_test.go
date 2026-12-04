@@ -69,6 +69,20 @@ func TestSlugDoKick(t *testing.T) {
 	}
 }
 
+func TestPrimeiraVariante(t *testing.T) {
+	base, _ := url.Parse("https://exemplo.invalid/live/principal.m3u8?token=x")
+	lista := "#EXTM3U\n#EXT-X-SESSION-DATA:DATA-ID=\"X\"\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\"\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080\nhttps://cdn.invalid/1080.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\n720.m3u8\n"
+	if v := primeiraVariante(base, lista, "senao"); v != "https://cdn.invalid/1080.m3u8" {
+		t.Fatal(v)
+	}
+	if v := primeiraVariante(base, "#EXT-X-STREAM-INF:BANDWIDTH=1\nbaixa/720.m3u8\n", "senao"); v != "https://exemplo.invalid/live/baixa/720.m3u8" {
+		t.Fatal(v)
+	}
+	if v := primeiraVariante(base, "#EXTM3U\n#EXTINF:1.0,\nparte0.ts\n", "senao"); v != "senao" {
+		t.Fatal("lista de mídia fica como está:", v)
+	}
+}
+
 func TestCanaisDoKick(t *testing.T) {
 	e := novoAmbiente(t)
 	novoKickFalso(t).playback = "http://127.0.0.1:1/live.m3u8"
